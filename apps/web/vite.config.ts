@@ -14,6 +14,8 @@ import { catalogName, supportedLocales } from "@toonflow/i18n";
 import { buildCatalogs } from "@toonflow/i18n/build";
 
 const serverOrigin = `http://127.0.0.1:${process.env.TOONFLOW_SERVER_PORT || 3000}`;
+// 桌面热更新时页面来自 Vite，接口转发给桌面内嵌网关，请求头需要伪装成网关同源。
+const desktopDevProxy = process.env.TOONFLOW_DESKTOP_DEV_PROXY === "1";
 const documentRequest = new AsyncLocalStorage<boolean>();
 
 function languageCatalogs(singleHtml: boolean): Plugin {
@@ -66,13 +68,35 @@ export default defineConfig(({ command, mode }) => ({
   server: {
     port: 5273,
     proxy: mode === "browser" ? undefined : {
-      "/mcp": { target: serverOrigin, changeOrigin: false },
-      "/a2a": { target: serverOrigin, changeOrigin: false },
+      "/mcp": {
+        target: serverOrigin, changeOrigin: desktopDevProxy,
+        configure(proxy) {
+          if (!desktopDevProxy) return;
+          proxy.on("proxyReq", request => {
+            request.setHeader("Origin", serverOrigin);
+            request.setHeader("Referer", `${serverOrigin}/`);
+          });
+        },
+      },
+      "/a2a": {
+        target: serverOrigin, changeOrigin: desktopDevProxy,
+        configure(proxy) {
+          if (!desktopDevProxy) return;
+          proxy.on("proxyReq", request => {
+            request.setHeader("Origin", serverOrigin);
+            request.setHeader("Referer", `${serverOrigin}/`);
+          });
+        },
+      },
       "^/(?:[a-f0-9]{32}/)?api/": {
         target: serverOrigin,
-        changeOrigin: false,
+        changeOrigin: desktopDevProxy,
         configure(proxy) {
           proxy.on("proxyReq", (request, incoming) => {
+            if (desktopDevProxy) {
+              request.setHeader("Origin", serverOrigin);
+              request.setHeader("Referer", `${serverOrigin}/`);
+            }
             request.setHeader("x-toonflow-local-client", ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(incoming.socket.remoteAddress ?? "") ? "1" : "0");
           });
         },

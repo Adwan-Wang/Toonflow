@@ -113,7 +113,6 @@ import { panelTabs, usePanelTabs } from "@/stores/panelWorkspaces";
 import { brandLogo, brandName, currentUser, customLogo, publicWeb, site } from "@/stores/multiTenant";
 import { missingModelHint, modelChoices, refreshModelChoices, settingsOpener } from "@/stores/settings";
 import useWorkspaceFiles, { createProject as createServerProject } from "@/lib/workspaceFiles";
-import http from "@/lib/http";
 import { waitForProjectLoading } from "./projectLoading";
 import { isMobile, titleBarPlatform } from "@/lib/platform";
 import settings from "@/components/settings/index.vue";
@@ -321,12 +320,7 @@ async function loadAdvertisements() {
     advertisements.value = { banner: banners[0] ?? null, banners, bannerMode: "carousel", bannerInterval: 5, sidebar: [] };
     return;
   }
-  try {
-    const result = await http<HomeAdvertisements>({ method: "GET", url: "/api/channel/community/getAdvertisements", signal: pageLifetime.signal });
-    if (!pageLifetime.signal.aborted) advertisements.value = result;
-  } catch (error) {
-    if (!pageLifetime.signal.aborted) console.warn("加载首页广告失败", error);
-  }
+  advertisements.value = { banner: null, banners: [], bannerMode: "carousel", bannerInterval: 5, sidebar: [] };
 }
 
 async function activateAdvertisement(advertisement: HomeAdvertisement) {

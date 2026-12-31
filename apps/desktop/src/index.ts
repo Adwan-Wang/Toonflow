@@ -33,6 +33,8 @@ import createTray, { hasLinuxTrayHost, type CloseBehavior } from "./tray";
 import { listenLinuxReopen } from "./linuxReopen";
 
 const execFileAsync = promisify(execFile);
+// ACT: 仅由 dev:desktopHmr 注入，窗口加载 Vite 开发服务，桌面服务与原生接口保持不变。
+const desktopDevUrl = process.env.TOONFLOW_DESKTOP_DEV_URL?.trim();
 const pendingInstalls: PluginInstallRequest[] = [];
 let deliverInstall: ((request: PluginInstallRequest) => void) | undefined;
 function openUrl(url: string) {
@@ -130,6 +132,11 @@ async function showStartupProblem(message: string, allowReload = false) {
 function getNavigationRules(port?: number) {
   const rules = ["^http://*", "^https://*"];
   if (port !== undefined) rules.push(`http://127.0.0.1:${port}/*`);
+  if (desktopDevUrl) {
+    try {
+      rules.push(`${new URL(desktopDevUrl).origin}/*`);
+    } catch { /* 无效地址由启动阶段报错。 */ }
+  }
   return rules;
 }
 
@@ -895,6 +902,13 @@ async function start() {
     function getMainWindowUrl(port: number, remote: boolean) {
       // 主机直接打开后台登录地址，仍需管理员登录，不带桌面标记或原生特权。
       if (connection.multiTenant) return `http://127.0.0.1:${port}${app.locals.multiTenant.adminPath}`;
+      if (desktopDevUrl) {
+        const target = new URL("/", desktopDevUrl);
+        target.searchParams.set("desktop", "1");
+        if (frame) target.searchParams.set("nativeFrame", "1");
+        if (remote) target.searchParams.set("remote", "1");
+        return target.toString();
+      }
       return `http://127.0.0.1:${port}/?desktop=1${frame ? "&nativeFrame=1" : ""}${remote ? "&remote=1" : ""}`;
     }
   } catch (error) {

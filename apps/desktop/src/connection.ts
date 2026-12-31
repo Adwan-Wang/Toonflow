@@ -1,5 +1,4 @@
 import express from "express";
-import { once } from "node:events";
 import { hostname } from "node:os";
 import { posix } from "node:path";
 import type { AddressInfo, Socket } from "node:net";
@@ -11,8 +10,18 @@ import { startAutomations, stopAutomations } from "@toonflow/server/agent/automa
 import { languageRequest, translateError, translateMessage } from "@toonflow/server/i18n";
 import { startupLog } from "./startupLog";
 
+// ACT: 桌面热更新开发模式由 Vite 代理固定端口访问内嵌服务，普通运行仍由系统分配端口。
+function devListenPort() {
+  const raw = process.env.TOONFLOW_DESKTOP_SERVER_PORT?.trim();
+  if (!raw) return 0;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("TOONFLOW_DESKTOP_SERVER_PORT 无效");
+  return port;
+}
+
 export default async function createDesktopConnection(app: express.Express, directory: string, mcpEntry: string,
   onNavigate: (port: number, remote: boolean) => void, onError: (error: unknown) => void) {
+  const listenPort = devListenPort();
   const multiTenant = app.locals.multiTenant as { enabled: boolean; port: number; close?: () => Promise<void> };
   if (multiTenant.enabled) {
     // 多租户主机：桌面进程只把同一个应用监听到网址端口，所有人（含本人）经网址登录访问；
@@ -149,10 +158,13 @@ export default async function createDesktopConnection(app: express.Express, dire
       if (res.headersSent) return next(error);
       res.status(500).json({ message: error instanceof Error ? translateError(error) : translateMessage("设备连接失败") });
     });
-    const server = gateway.listen(0, "127.0.0.1");
+    const server = gateway.listen(listenPort, "127.0.0.1");
     const sockets = new Set<Socket>();
     server.on("connection", socket => { sockets.add(socket); socket.once("close", () => sockets.delete(socket)); });
-    await once(server, "listening");
+    await new Promise<void>((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", error => reject(listenPort ? new Error(translateMessage(`无法监听桌面端口 ${listenPort}，请检查端口占用`)) : error));
+    });
     const port = (server.address() as AddressInfo).port;
     origin = `http://127.0.0.1:${port}`;
     if (!connection.remote) {

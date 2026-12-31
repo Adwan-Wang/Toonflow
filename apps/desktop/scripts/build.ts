@@ -109,7 +109,8 @@ if (isWindows) {
 rmSync(resolve(projectDir, "build/desktop/pluginSdk"), { recursive: true, force: true });
 // ACT: 团队暂不打包；恢复时也在 package.json 的 dev:plugins 中加回 --filter './packages/teams/*'。
 if (mode === "dev") {
-  await $`${process.execPath} run dev:plugins`.cwd(projectDir);
+  // ACT: 热更新启动时插件通常未变，可用环境变量跳过每次约一分钟的插件构建。
+  if (process.env.TOONFLOW_SKIP_PLUGINS !== "1") await $`${process.execPath} run dev:plugins`.cwd(projectDir);
 } else {
   // ACT: Bun 1.4.3 的 --filter 在 Linux 误读小驼峰工作区；修复前按实际目录构建。
   for (const group of ["tools", "nodes", "ext", "panel"]) {
@@ -123,7 +124,10 @@ if (mode === "dev") {
     }
   }
 }
-await $`${process.execPath} run build`.cwd(resolve(projectDir, "apps/web"));
+// ACT: 热更新开发由 Vite 提供页面，build/web 由启动脚本预先准备，作为随包资源保留。
+if (!(mode === "dev" && process.env.TOONFLOW_DESKTOP_DEV_URL)) {
+  await $`${process.execPath} run build`.cwd(resolve(projectDir, "apps/web"));
+}
 await $`${process.execPath} run build:modules`.cwd(resolve(projectDir, "apps/server"));
 await $`${process.execPath} run build --host=desktop`.cwd(resolve(projectDir, "packages/mcp"));
 if (mode !== "dev") {
